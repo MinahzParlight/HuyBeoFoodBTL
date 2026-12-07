@@ -13,4 +13,5 @@ public interface IOrderRepository : IGenericRepository<DonHang>
         CancellationToken cancellationToken = default);
     Task<int> GenerateNextQueueNumberAsync(int branchId, DateTime businessDate, CancellationToken cancellationToken = default);
     Task<PhienOrder?> GetValidSessionByTokenAsync(string maToken, CancellationToken cancellationToken = default);
+    void SetOriginalRowVersion(DonHang entity, byte[] rowVersion);
 }

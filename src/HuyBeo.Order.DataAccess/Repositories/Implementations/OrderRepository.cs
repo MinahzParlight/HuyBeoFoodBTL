@@ -85,4 +85,9 @@ public class OrderRepository : GenericRepository<DonHang>, IOrderRepository
                      && p.ThoiGianHetHan > nowUtc,
                 cancellationToken);
     }
+
+    public void SetOriginalRowVersion(DonHang entity, byte[] rowVersion)
+    {
+        _context.Entry(entity).Property(e => e.RowVersion).OriginalValue = rowVersion;
+    }
 }
