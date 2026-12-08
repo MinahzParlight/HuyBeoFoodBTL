@@ -18,17 +18,31 @@ namespace HuyBeo.Order.Web.Controllers.Api;
 public class PosApiController : ControllerBase
 {
     private readonly IOrderService _orderService;
+    private readonly IMenuCacheService _menuCacheService;
     private readonly IHubContext<OrderHub> _hubContext;
     private readonly ILogger<PosApiController> _logger;
 
     public PosApiController(
         IOrderService orderService,
+        IMenuCacheService menuCacheService,
         IHubContext<OrderHub> hubContext,
         ILogger<PosApiController> logger)
     {
         _orderService = orderService;
+        _menuCacheService = menuCacheService;
         _hubContext = hubContext;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// GET /api/pos/orders/menu — Lấy thực đơn chi nhánh từ IMemoryCache để thu ngân thêm món khi sửa đơn.
+    /// </summary>
+    [HttpGet("menu")]
+    public async Task<IActionResult> GetBranchMenu(CancellationToken cancellationToken)
+    {
+        var branchId = GetCurrentBranchId();
+        var menu = await _menuCacheService.GetMenuByBranchAsync(branchId, cancellationToken);
+        return Ok(menu);
     }
 
     /// <summary>

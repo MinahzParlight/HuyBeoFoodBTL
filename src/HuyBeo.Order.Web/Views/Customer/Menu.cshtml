@@ -1,0 +1,114 @@
+@{
+    ViewData["Title"] = "Thực đơn gọi món QR";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order/customer-mobile.css" asp-append-version="true" />
+}
+
+<div class="hb-mobile-shell">
+    <header class="hb-topbar">
+        <div>
+            <h1 class="hb-brand">Huy Béo Food</h1>
+            <p class="hb-subtitle">Quét QR gọi món nhanh — Không cần đăng nhập</p>
+        </div>
+    </header>
+
+    <div id="toastBanner" class="hb-toast" role="status" aria-live="polite" hidden>
+        <span id="toastMessage"></span>
+    </div>
+
+    <!-- Màn hình khóa khi QR Token hết hạn hoặc không hợp lệ (NFR-08) -->
+    <section id="qrLockedView" class="hb-state-box" hidden>
+        <h2>Phiên gọi món đã hết hạn</h2>
+        <p id="qrLockedMessage">Vui lòng quét lại mã QR tại quán để tiếp tục xem thực đơn và gọi món.</p>
+    </section>
+
+    <!-- Thanh danh mục dính đầu trang -->
+    <nav id="categoryTabs" class="hb-category-tabs" aria-label="Danh mục thực đơn" hidden></nav>
+
+    <!-- Danh sách thực đơn -->
+    <section id="menuContainer" class="hb-menu-container" aria-live="polite">
+        <div class="hb-state-box" id="menuLoading">
+            <p>Đang tải thực đơn...</p>
+        </div>
+    </section>
+
+    <!-- Thanh giỏ hàng nổi ở đáy màn hình -->
+    <div id="cartBar" class="hb-cart-bar" hidden>
+        <button type="button" id="openCartBtn" class="hb-cart-bar-btn">
+            <span>Xem giỏ hàng <span id="cartBarCount" class="hb-cart-count-pill">0 món</span></span>
+            <span id="cartBarTotal">0đ</span>
+        </button>
+    </div>
+
+    <!-- Bottom Sheet tùy chỉnh món (Bước 3 — tùy chọn) -->
+    <dialog id="itemDialog" class="hb-sheet" closedby="any" aria-labelledby="itemDialogTitle">
+        <div class="hb-sheet-header">
+            <h1 id="itemDialogTitle" class="hb-sheet-title">Tùy chỉnh món</h1>
+            <button type="button" id="closeItemDialogBtn" class="hb-icon-close" aria-label="Đóng">&times;</button>
+        </div>
+        <div class="hb-sheet-body">
+            <div>
+                <p id="itemDialogDesc" class="hb-subtitle"></p>
+                <p id="itemDialogPrice" class="hb-menu-price"></p>
+            </div>
+            <div class="hb-qty-row">
+                <strong>Số lượng</strong>
+                <div class="hb-qty-controls">
+                    <button type="button" id="itemQtyMinus" class="hb-qty-btn" aria-label="Giảm số lượng">−</button>
+                    <span id="itemQtyValue" class="hb-qty-value">1</span>
+                    <button type="button" id="itemQtyPlus" class="hb-qty-btn" aria-label="Tăng số lượng">+</button>
+                </div>
+            </div>
+            <div class="hb-field">
+                <label for="itemNoteInput">Ghi chú món / Topping (tùy chọn)</label>
+                <input id="itemNoteInput" type="text" class="hb-input" maxlength="300" placeholder="Ví dụ: Ít hành, thêm tương ớt..." />
+            </div>
+        </div>
+        <div class="hb-sheet-footer">
+            <button type="button" id="confirmAddItemBtn" class="hb-btn-primary">Thêm vào giỏ hàng</button>
+        </div>
+    </dialog>
+
+    <!-- Ngăn kéo giỏ hàng & Gửi đơn (Bước 4 & 5) -->
+    <dialog id="cartDialog" class="hb-sheet" closedby="any" aria-labelledby="cartDialogTitle">
+        <div class="hb-sheet-header">
+            <h1 id="cartDialogTitle" class="hb-sheet-title">Giỏ hàng của bạn</h1>
+            <button type="button" id="closeCartDialogBtn" class="hb-icon-close" aria-label="Đóng">&times;</button>
+        </div>
+        <div class="hb-sheet-body">
+            <div id="cartItemsList"></div>
+
+            <div class="hb-field">
+                <label>Hình thức dùng bữa</label>
+                <div class="hb-dining-toggle">
+                    <label class="hb-dining-option">
+                        <input type="radio" name="loaiDon" value="1" checked />
+                        <span>Tại chỗ</span>
+                    </label>
+                    <label class="hb-dining-option">
+                        <input type="radio" name="loaiDon" value="2" />
+                        <span>Mang về</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="hb-field">
+                <label for="orderNoteInput">Ghi chú chung cho đơn hàng (tùy chọn)</label>
+                <input id="orderNoteInput" type="text" class="hb-input" maxlength="500" placeholder="Ví dụ: Lấy nhiều đũa muỗng..." />
+            </div>
+        </div>
+        <div class="hb-sheet-footer">
+            <div class="hb-qty-row">
+                <strong>Tạm tính</strong>
+                <strong id="cartDialogTotal" class="hb-menu-price">0đ</strong>
+            </div>
+            <button type="button" id="submitOrderBtn" class="hb-btn-primary">Gửi đơn hàng</button>
+        </div>
+    </dialog>
+</div>
+
+@section Scripts {
+    <script type="module" src="~/js/order/pages/menuPage.js" asp-append-version="true"></script>
+}
