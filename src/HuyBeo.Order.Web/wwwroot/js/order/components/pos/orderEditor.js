@@ -1,6 +1,7 @@
 /**
  * orderEditor.js — Component cột phải của POS (SUC-02):
- * Hiển thị chi tiết đơn, cho phép thu ngân sửa món/số lượng/ghi chú (lưu nháp localStorage),
+ * Hiển thị chi tiết đơn theo bố cục bảng Tên món / SL / Thành tiền,
+ * cho phép thu ngân sửa món/số lượng/ghi chú (lưu nháp localStorage),
  * gửi PUT /api/pos/orders/{id}, POST confirm và POST cancel kèm RowVersion (NFR-01, NFR-02).
  */
 
@@ -19,11 +20,22 @@ const STATUS_LABELS = Object.freeze({
     5: 'Đã hủy'
 });
 
+function createMaterialIcon(name) {
+    const span = document.createElement('span');
+    span.className = 'material-symbols-outlined';
+    span.setAttribute('aria-hidden', 'true');
+    span.textContent = name;
+    return span;
+}
+
 export class OrderEditor {
     /**
      * @param {{
      *   container: HTMLElement,
      *   titleEl: HTMLElement,
+     *   orderIdPillEl: HTMLElement,
+     *   createdAtWrapEl: HTMLElement,
+     *   createdAtTextEl: HTMLElement,
      *   statusTagEl: HTMLElement,
      *   cancelDialog: HTMLDialogElement,
      *   cancelReasonInput: HTMLInputElement,
@@ -60,11 +72,15 @@ export class OrderEditor {
         this._draftState = null;
         this._isDirty = false;
         this._els.titleEl.textContent = 'Chi tiết đơn hàng';
+        this._els.orderIdPillEl.hidden = true;
+        this._els.createdAtWrapEl.hidden = true;
         this._els.statusTagEl.hidden = true;
 
         const empty = document.createElement('div');
-        empty.className = 'hb-detail-empty';
-        empty.textContent = 'Chọn một đơn hàng ở cột bên trái để xem chi tiết, chỉnh sửa hoặc xác nhận.';
+        empty.className = 'hb-empty-state';
+        const text = document.createElement('span');
+        text.textContent = 'Chọn một đơn hàng ở cột bên trái để xem chi tiết, chỉnh sửa hoặc xác nhận.';
+        empty.append(createMaterialIcon('receipt'), text);
         this._els.container.replaceChildren(empty);
     }
 
@@ -122,6 +138,11 @@ export class OrderEditor {
         );
     }
 
+    _computeItemCount() {
+        if (!this._draftState) return 0;
+        return this._draftState.items.reduce((sum, item) => sum + item.soLuong, 0);
+    }
+
     render() {
         if (!this._order || !this._draftState) {
             this.clear();
@@ -131,7 +152,14 @@ export class OrderEditor {
         const order = this._order;
         const canEdit = order.trangThaiDon === 0;
 
-        this._els.titleEl.textContent = `Đơn #${order.soThuTu} (Mã #${order.orderId})`;
+        // Header: Đơn #SoThuTu + Mã #OrderId + Tạo lúc + Status pill
+        this._els.titleEl.textContent = `Đơn #${order.soThuTu}`;
+        this._els.orderIdPillEl.textContent = `Mã #${order.orderId}`;
+        this._els.orderIdPillEl.hidden = false;
+
+        this._els.createdAtTextEl.textContent = `Tạo lúc: ${new Date(order.thoiGianTao).toLocaleTimeString('vi-VN', { hour12: false })}`;
+        this._els.createdAtWrapEl.hidden = false;
+
         this._els.statusTagEl.textContent = STATUS_LABELS[order.trangThaiDon] || 'Không xác định';
         this._els.statusTagEl.className = `hb-status-tag hb-status-${order.trangThaiDon}`;
         this._els.statusTagEl.hidden = false;
@@ -139,54 +167,76 @@ export class OrderEditor {
         const body = document.createElement('div');
         body.className = 'hb-detail-body';
 
-        // Meta row: Loại đơn & Thời gian
-        const metaRow = document.createElement('div');
-        metaRow.style.display = 'flex';
-        metaRow.style.justifyContent = 'space-between';
-        metaRow.style.alignItems = 'center';
-        metaRow.style.gap = '12px';
+        // Row 1: Hình thức phục vụ & Số lượng món
+        const controlsRow = document.createElement('div');
+        controlsRow.className = 'hb-detail-controls-row';
+
+        const diningGroup = document.createElement('div');
+        diningGroup.className = 'hb-field-group';
+        const diningLabel = document.createElement('label');
+        diningLabel.className = 'hb-field-label';
+        diningLabel.htmlFor = 'order-type-select';
+        diningLabel.textContent = 'Hình thức phục vụ';
 
         const diningSelect = document.createElement('select');
-        diningSelect.className = 'hb-input';
-        diningSelect.style.width = '180px';
+        diningSelect.id = 'order-type-select';
+        diningSelect.className = 'hb-select';
         diningSelect.disabled = !canEdit;
-        diningSelect.setAttribute('aria-label', 'Hình thức dùng bữa');
-
-        const opt1 = new Option('Tại chỗ (Dine-in)', '1', false, this._draftState.loaiDon === 1);
-        const opt2 = new Option('Mang về (Take-away)', '2', false, this._draftState.loaiDon === 2);
-        diningSelect.append(opt1, opt2);
+        diningSelect.append(
+            new Option('Tại chỗ (Dine-in)', '1', false, this._draftState.loaiDon === 1),
+            new Option('Mang về (Take-away)', '2', false, this._draftState.loaiDon === 2)
+        );
         diningSelect.addEventListener('change', (e) => {
             this._draftState.loaiDon = Number(e.target.value);
             this._persistDraft();
         });
+        diningGroup.append(diningLabel, diningSelect);
 
-        const timeLabel = document.createElement('span');
-        timeLabel.style.fontSize = '0.875rem';
-        timeLabel.style.color = 'var(--color-muted)';
-        timeLabel.textContent = `Tạo lúc: ${new Date(order.thoiGianTao).toLocaleTimeString('vi-VN')}`;
+        const countChip = document.createElement('div');
+        countChip.className = 'hb-count-chip tabular-nums';
+        const countText = document.createElement('span');
+        countText.textContent = `${this._computeItemCount()} món trong đơn`;
+        countChip.append(createMaterialIcon('dining'), countText);
 
-        metaRow.append(diningSelect, timeLabel);
-        body.appendChild(metaRow);
+        controlsRow.append(diningGroup, countChip);
+        body.appendChild(controlsRow);
 
-        // Danh sách món
-        const itemsBox = document.createElement('div');
-        itemsBox.className = 'hb-detail-items';
+        // Row 2: Bảng danh sách món (Tên món | SL | Thành tiền)
+        const tableWrap = document.createElement('div');
+        tableWrap.className = 'hb-items-table';
+
+        const thead = document.createElement('div');
+        thead.className = 'hb-items-thead';
+        const thName = document.createElement('span');
+        thName.textContent = 'Tên món';
+        const thQty = document.createElement('span');
+        thQty.className = 'hb-text-center';
+        thQty.textContent = 'SL';
+        const thTotal = document.createElement('span');
+        thTotal.className = 'hb-text-right';
+        thTotal.textContent = 'Thành tiền';
+        thead.append(thName, thQty, thTotal);
+
+        const tbody = document.createElement('ul');
+        tbody.className = 'hb-items-tbody';
 
         this._draftState.items.forEach((item, idx) => {
-            const row = document.createElement('div');
-            row.className = 'hb-detail-item-row';
+            const li = document.createElement('li');
+            li.className = 'hb-items-row';
 
-            const info = document.createElement('div');
-            const name = document.createElement('strong');
-            name.textContent = item.tenMon;
-            info.appendChild(name);
+            const nameCol = document.createElement('div');
+            const nameEl = document.createElement('div');
+            nameEl.className = 'hb-item-name';
+            nameEl.textContent = item.tenMon;
+            nameCol.appendChild(nameEl);
 
             if (canEdit) {
                 const noteInput = document.createElement('input');
                 noteInput.type = 'text';
                 noteInput.className = 'hb-input';
                 noteInput.style.marginTop = '6px';
-                noteInput.style.minHeight = '34px';
+                noteInput.style.padding = '5px 10px';
+                noteInput.style.fontSize = '13px';
                 noteInput.maxLength = 300;
                 noteInput.placeholder = 'Ghi chú món...';
                 noteInput.value = item.ghiChuMon || '';
@@ -194,29 +244,31 @@ export class OrderEditor {
                     this._draftState.items[idx].ghiChuMon = e.target.value;
                     this._persistDraft();
                 });
-                info.appendChild(noteInput);
+                nameCol.appendChild(noteInput);
             } else if (item.ghiChuMon) {
-                const note = document.createElement('div');
-                note.style.fontSize = '0.8125rem';
-                note.style.color = 'var(--color-muted)';
-                note.textContent = `Ghi chú: ${item.ghiChuMon}`;
-                info.appendChild(note);
+                const noteText = document.createElement('div');
+                noteText.className = 'hb-item-note-text';
+                noteText.textContent = `Ghi chú: ${item.ghiChuMon}`;
+                nameCol.appendChild(noteText);
             }
 
-            const qtyBox = document.createElement('div');
-            qtyBox.className = 'hb-qty-controls';
+            const qtyCol = document.createElement('div');
+            qtyCol.className = 'hb-text-center';
 
             if (canEdit) {
+                const qtyCtrl = document.createElement('div');
+                qtyCtrl.className = 'hb-qty-controls';
+
                 const decBtn = document.createElement('button');
                 decBtn.type = 'button';
                 decBtn.className = 'hb-btn hb-btn-sm';
                 decBtn.textContent = '−';
                 decBtn.addEventListener('click', () => this._changeItemQty(idx, -1));
 
-                const qtySpan = document.createElement('strong');
+                const qtySpan = document.createElement('span');
+                qtySpan.className = 'hb-mono tabular-nums';
                 qtySpan.style.minWidth = '24px';
-                qtySpan.style.textAlign = 'center';
-                qtySpan.textContent = String(item.soLuong);
+                qtySpan.textContent = `x${item.soLuong}`;
 
                 const incBtn = document.createElement('button');
                 incBtn.type = 'button';
@@ -224,29 +276,34 @@ export class OrderEditor {
                 incBtn.textContent = '+';
                 incBtn.addEventListener('click', () => this._changeItemQty(idx, 1));
 
-                qtyBox.append(decBtn, qtySpan, incBtn);
+                qtyCtrl.append(decBtn, qtySpan, incBtn);
+                qtyCol.appendChild(qtyCtrl);
             } else {
-                const qtyText = document.createElement('strong');
-                qtyText.textContent = `x${item.soLuong}`;
-                qtyBox.appendChild(qtyText);
+                const badge = document.createElement('span');
+                badge.className = 'hb-qty-badge tabular-nums';
+                badge.textContent = `x${item.soLuong}`;
+                qtyCol.appendChild(badge);
             }
 
-            const subtotal = document.createElement('strong');
-            subtotal.textContent = formatVnd(item.donGiaTaiThoiDiem * item.soLuong);
+            const priceCol = document.createElement('div');
+            priceCol.className = 'hb-text-right hb-item-name tabular-nums';
+            priceCol.textContent = formatVnd(item.donGiaTaiThoiDiem * item.soLuong);
 
-            row.append(info, qtyBox, subtotal);
-            itemsBox.appendChild(row);
+            li.append(nameCol, qtyCol, priceCol);
+            tbody.appendChild(li);
         });
 
-        body.appendChild(itemsBox);
+        tableWrap.append(thead, tbody);
+        body.appendChild(tableWrap);
 
-        // Thanh thêm món mới (khi đang ở trạng thái Chờ xác nhận)
+        // Thanh thêm món mới khi đơn còn ở trạng thái Chờ xác nhận
         if (canEdit && this._menuItems.length > 0) {
             const addBar = document.createElement('div');
             addBar.className = 'hb-add-dish-bar';
 
             const select = document.createElement('select');
-            select.className = 'hb-input';
+            select.className = 'hb-select';
+            select.style.flex = '1';
             select.setAttribute('aria-label', 'Chọn món thêm vào đơn');
             for (const m of this._menuItems) {
                 select.appendChild(new Option(`${m.tenMon} (${formatVnd(m.donGia)})`, String(m.monAnId)));
@@ -256,7 +313,9 @@ export class OrderEditor {
             addBtn.type = 'button';
             addBtn.className = 'hb-btn';
             addBtn.style.whiteSpace = 'nowrap';
-            addBtn.textContent = '+ Thêm món';
+            const addText = document.createElement('span');
+            addText.textContent = 'Thêm món';
+            addBtn.append(createMaterialIcon('add'), addText);
             addBtn.addEventListener('click', () => {
                 const monAnId = Number(select.value);
                 const dish = this._menuItems.find((m) => m.monAnId === monAnId);
@@ -276,72 +335,79 @@ export class OrderEditor {
             body.appendChild(addBar);
         }
 
-        // Ghi chú chung
+        // Row 3: Ghi chú chung của đơn (textarea)
         const noteWrap = document.createElement('div');
+        noteWrap.className = 'hb-field-group';
         const noteLabel = document.createElement('label');
-        noteLabel.style.display = 'block';
-        noteLabel.style.fontWeight = '600';
-        noteLabel.style.marginBottom = '4px';
+        noteLabel.className = 'hb-field-label-strong';
+        noteLabel.htmlFor = 'order-note';
         noteLabel.textContent = 'Ghi chú chung của đơn';
 
-        const noteInput = document.createElement('input');
-        noteInput.type = 'text';
-        noteInput.className = 'hb-input';
-        noteInput.maxLength = 500;
-        noteInput.disabled = !canEdit;
-        noteInput.value = this._draftState.ghiChuChung;
-        noteInput.addEventListener('input', (e) => {
+        const noteTextarea = document.createElement('textarea');
+        noteTextarea.id = 'order-note';
+        noteTextarea.rows = 2;
+        noteTextarea.className = 'hb-textarea';
+        noteTextarea.maxLength = 500;
+        noteTextarea.disabled = !canEdit;
+        noteTextarea.placeholder = 'Nhập ghi chú cho bếp hoặc thu ngân...';
+        noteTextarea.value = this._draftState.ghiChuChung;
+        noteTextarea.addEventListener('input', (e) => {
             this._draftState.ghiChuChung = e.target.value;
             this._persistDraft();
         });
 
-        noteWrap.append(noteLabel, noteInput);
+        noteWrap.append(noteLabel, noteTextarea);
         body.appendChild(noteWrap);
 
-        // Footer tổng tiền & nút thao tác
-        const footer = document.createElement('div');
+        // Footer: Tổng tạm tính & các nút hành động
+        const footer = document.createElement('footer');
         footer.className = 'hb-detail-actions';
 
-        const totalEl = document.createElement('div');
+        const totalWrap = document.createElement('div');
+        totalWrap.className = 'hb-total-wrap';
         const totalLabel = document.createElement('span');
-        totalLabel.textContent = 'Tổng tạm tính: ';
-        const totalVal = document.createElement('strong');
-        totalVal.style.fontSize = '1.125rem';
-        totalVal.style.color = 'var(--color-primary)';
+        totalLabel.className = 'hb-total-label';
+        totalLabel.textContent = 'Tổng tạm tính:';
+        const totalVal = document.createElement('span');
+        totalVal.className = 'hb-total-value tabular-nums';
         totalVal.textContent = formatVnd(this._computeTotal());
-        totalEl.append(totalLabel, totalVal);
+        totalWrap.append(totalLabel, totalVal);
 
         const actions = document.createElement('div');
         actions.className = 'hb-detail-action-group';
 
         if (canEdit) {
-            const saveBtn = document.createElement('button');
-            saveBtn.type = 'button';
-            saveBtn.className = 'hb-btn hb-btn-primary';
-            saveBtn.textContent = 'Lưu thay đổi';
-            saveBtn.addEventListener('click', () => this._handleSaveEdit(saveBtn));
-
-            const confirmBtn = document.createElement('button');
-            confirmBtn.type = 'button';
-            confirmBtn.className = 'hb-btn hb-btn-success';
-            confirmBtn.textContent = 'Xác nhận đơn';
-            confirmBtn.addEventListener('click', () => this._handleConfirm(confirmBtn));
-
             const cancelBtn = document.createElement('button');
             cancelBtn.type = 'button';
             cancelBtn.className = 'hb-btn hb-btn-danger';
-            cancelBtn.textContent = 'Hủy đơn';
+            const cancelText = document.createElement('span');
+            cancelText.textContent = 'Hủy đơn';
+            cancelBtn.append(createMaterialIcon('cancel'), cancelText);
             cancelBtn.addEventListener('click', () => {
                 this._els.cancelReasonInput.value = '';
                 this._els.cancelDialog.showModal();
             });
 
-            actions.append(saveBtn, confirmBtn, cancelBtn);
+            const saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'hb-btn';
+            const saveText = document.createElement('span');
+            saveText.textContent = 'Lưu thay đổi';
+            saveBtn.append(createMaterialIcon('save'), saveText);
+            saveBtn.addEventListener('click', () => this._handleSaveEdit(saveBtn));
+
+            const confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.className = 'hb-btn hb-btn-primary';
+            const confirmText = document.createElement('span');
+            confirmText.textContent = 'Xác nhận đơn';
+            confirmBtn.append(createMaterialIcon('check_circle'), confirmText);
+            confirmBtn.addEventListener('click', () => this._handleConfirm(confirmBtn));
+
+            actions.append(cancelBtn, saveBtn, confirmBtn);
         }
 
-        footer.append(totalEl, actions);
-
-        this._els.container.className = '';
+        footer.append(totalWrap, actions);
         this._els.container.replaceChildren(body, footer);
     }
 
@@ -402,7 +468,6 @@ export class OrderEditor {
         btn.disabled = true;
 
         try {
-            // Nếu thu ngân có chỉnh sửa chưa lưu, tự lưu trước khi xác nhận để tránh mất dữ liệu
             if (this._isDirty) {
                 await this._handleSaveEdit(btn);
             }
