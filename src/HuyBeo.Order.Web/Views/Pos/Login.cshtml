@@ -1,0 +1,42 @@
+@{
+    ViewData["Title"] = "Đăng nhập POS Thu ngân";
+    var errorMessage = ViewData["ErrorMessage"] as string;
+    var returnUrl = ViewData["ReturnUrl"] as string;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order/pos-desktop.css" asp-append-version="true" />
+}
+
+<div class="hb-login-wrap">
+    <form method="post" action="/pos/login" class="hb-login-card">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+        <div>
+            <h1 class="hb-pos-title">Huy Béo POS</h1>
+            <p style="margin: 4px 0 0; color: var(--color-muted); font-size: 0.875rem;">Đăng nhập nhân viên thu ngân / quản lý</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="hb-alert-error" role="alert">@errorMessage</div>
+        }
+
+        <div>
+            <label for="username" style="display:block; font-weight:600; margin-bottom:4px;">Tên đăng nhập</label>
+            <input id="username" name="username" type="text" class="hb-input" required autocomplete="username" autofocus />
+        </div>
+
+        <div>
+            <label for="password" style="display:block; font-weight:600; margin-bottom:4px;">Mật khẩu</label>
+            <input id="password" name="password" type="password" class="hb-input" required autocomplete="current-password" />
+        </div>
+
+        <button type="submit" class="hb-btn hb-btn-primary" style="width:100%;">Đăng nhập POS</button>
+
+        <p style="margin: 4px 0 0; color: var(--color-muted); font-size: 0.8125rem;">
+            Tài khoản test: <strong>cashier1</strong> / <strong>123456</strong> (Thu ngân) hoặc <strong>manager1</strong> / <strong>123456</strong> (Quản lý)
+        </p>
+    </form>
+</div>

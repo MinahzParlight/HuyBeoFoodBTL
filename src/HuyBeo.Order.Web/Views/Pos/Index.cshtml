@@ -1,0 +1,97 @@
+@{
+    ViewData["Title"] = "POS Quản lý đơn hàng";
+    var branchId = ViewData["BranchId"] ?? 1;
+    var staffName = ViewData["StaffName"] ?? "Thu ngân";
+    var staffRole = ViewData["StaffRole"] ?? "Cashier";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order/pos-desktop.css" asp-append-version="true" />
+}
+
+<div class="hb-pos-shell" id="posRoot" data-branch-id="@branchId" data-staff-role="@staffRole">
+    <header class="hb-pos-header">
+        <div class="hb-pos-title-group">
+            <h1 class="hb-pos-title">Huy Béo POS</h1>
+            <span id="posConnBadge" class="hb-pos-badge">Đang kết nối...</span>
+        </div>
+
+        <div class="hb-pos-toolbar">
+            <input id="searchQueueInput" type="search" class="hb-pos-search" placeholder="Tìm theo Số thứ tự (#)..." aria-label="Tìm theo Số thứ tự" />
+            <span style="font-size: 0.875rem; color: var(--color-muted);">@staffName (@staffRole)</span>
+            <form method="post" action="/pos/logout" style="margin:0;">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="hb-btn">Đăng xuất</button>
+            </form>
+        </div>
+    </header>
+
+    <nav id="statusFilterTabs" class="hb-pos-filters" aria-label="Lọc trạng thái đơn">
+        <button type="button" class="hb-filter-btn is-active" data-status="">Tất cả (<span id="countAll">0</span>)</button>
+        <button type="button" class="hb-filter-btn" data-status="0">Chờ xác nhận (<span id="countPending">0</span>)</button>
+        <button type="button" class="hb-filter-btn" data-status="1">Đã xác nhận (<span id="countConfirmed">0</span>)</button>
+        <button type="button" class="hb-filter-btn" data-status="2">Đang chế biến</button>
+        <button type="button" class="hb-filter-btn" data-status="3">Sẵn sàng</button>
+    </nav>
+
+    <div id="posToast" class="hb-pos-toast" role="status" aria-live="polite" hidden></div>
+
+    <div class="hb-pos-main">
+        <!-- Cột trái (40%): Hàng đợi đơn hàng FIFO -->
+        <section class="hb-pos-panel">
+            <div class="hb-pos-panel-header">
+                <h2>Hàng đợi đơn hàng (FIFO)</h2>
+                <button type="button" id="refreshOrdersBtn" class="hb-btn hb-btn-sm">Tải lại</button>
+            </div>
+            <div id="orderQueueList" class="hb-queue-list" aria-live="polite">
+                <p style="color: var(--color-muted); text-align:center;">Đang tải danh sách đơn...</p>
+            </div>
+        </section>
+
+        <!-- Cột phải (60%): Chi tiết & Chỉnh sửa / Xác nhận đơn -->
+        <section class="hb-pos-panel" id="orderDetailPanel">
+            <div class="hb-pos-panel-header">
+                <h2 id="detailPanelTitle">Chi tiết đơn hàng</h2>
+                <span id="detailStatusTag" class="hb-status-tag" hidden></span>
+            </div>
+            <div id="orderDetailContent" class="hb-detail-empty">
+                Chọn một đơn hàng ở cột bên trái để xem chi tiết, chỉnh sửa hoặc xác nhận.
+            </div>
+        </section>
+    </div>
+
+    <!-- Modal nhập lý do hủy đơn -->
+    <dialog id="cancelDialog" class="hb-pos-modal" closedby="any" aria-labelledby="cancelDialogTitle">
+        <div class="hb-modal-header">
+            <h1 id="cancelDialogTitle">Hủy đơn hàng</h1>
+        </div>
+        <div class="hb-modal-body">
+            <p style="margin:0; font-size:0.9375rem;">Vui lòng nhập lý do hủy đơn hàng (sẽ được ghi Audit Log):</p>
+            <input id="cancelReasonInput" type="text" class="hb-input" maxlength="300" placeholder="Ví dụ: Khách đổi ý, hết nguyên liệu..." />
+        </div>
+        <div class="hb-modal-footer">
+            <button type="button" id="cancelDialogCloseBtn" class="hb-btn" autofocus>Đóng</button>
+            <button type="button" id="confirmCancelOrderBtn" class="hb-btn hb-btn-danger">Xác nhận hủy</button>
+        </div>
+    </dialog>
+
+    <!-- Modal xử lý xung đột 409 Conflict (RowVersion - NFR-01) -->
+    <dialog id="conflictDialog" class="hb-pos-modal" closedby="any" aria-labelledby="conflictDialogTitle">
+        <div class="hb-modal-header">
+            <h1 id="conflictDialogTitle">Xung đột cập nhật đồng thời (409)</h1>
+        </div>
+        <div class="hb-modal-body">
+            <p id="conflictDialogMessage" style="margin:0; font-size:0.9375rem;">
+                Đơn hàng này vừa được cập nhật trên một thiết bị khác. Hệ thống sẽ tải lại phiên bản mới nhất.
+            </p>
+        </div>
+        <div class="hb-modal-footer">
+            <button type="button" id="reloadAfterConflictBtn" class="hb-btn hb-btn-primary" autofocus>Tải lại đơn mới nhất</button>
+        </div>
+    </dialog>
+</div>
+
+@section Scripts {
+    <script src="~/lib/signalr/dist/browser/signalr.min.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/order/pages/posBoard.js" asp-append-version="true"></script>
+}

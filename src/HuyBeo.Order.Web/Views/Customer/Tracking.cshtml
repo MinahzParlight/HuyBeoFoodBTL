@@ -1,0 +1,63 @@
+@{
+    ViewData["Title"] = "Theo dõi đơn hàng";
+    var orderId = ViewData["OrderId"];
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/order/customer-mobile.css" asp-append-version="true" />
+}
+
+<div class="hb-mobile-shell" id="trackingRoot" data-order-id="@orderId">
+    <header class="hb-topbar">
+        <div>
+            <h1 class="hb-brand">Theo dõi đơn hàng</h1>
+            <p class="hb-subtitle">Cập nhật trạng thái theo thời gian thực</p>
+        </div>
+        <span id="connectionBadge" class="hb-conn-badge">Đang kết nối...</span>
+    </header>
+
+    <div id="toastBanner" class="hb-toast" role="status" aria-live="polite" hidden>
+        <span id="toastMessage"></span>
+    </div>
+
+    <section id="trackingErrorBox" class="hb-state-box" hidden>
+        <h2>Không thể tải thông tin đơn hàng</h2>
+        <p id="trackingErrorMessage"></p>
+        <a href="/Customer/Menu" class="hb-btn-secondary">Quay lại thực đơn</a>
+    </section>
+
+    <div id="trackingContent" hidden>
+        <section class="hb-queue-card">
+            <div class="hb-queue-label">Số thứ tự nhận món của bạn</div>
+            <div id="queueNumberDisplay" class="hb-queue-number">#--</div>
+            <div class="hb-queue-meta">
+                <span id="diningTypeBadge" class="hb-pill">Tại chỗ</span>
+                <span id="orderStatusBadge" class="hb-pill">Chờ xác nhận</span>
+            </div>
+        </section>
+
+        <section class="hb-card-section">
+            <h2>Tiến trình đơn hàng</h2>
+            <ol id="trackingStepper" class="hb-stepper"></ol>
+        </section>
+
+        <section class="hb-card-section">
+            <h2>Chi tiết món đã gọi</h2>
+            <div id="trackingItemsList"></div>
+            <p id="trackingOrderNote" class="hb-subtitle" hidden></p>
+            <div class="hb-qty-row" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--color-border);">
+                <strong>Tổng tạm tính</strong>
+                <strong id="trackingTotalPrice" class="hb-menu-price">0đ</strong>
+            </div>
+        </section>
+
+        <div style="padding: 0 16px;">
+            <a href="/Customer/Menu" class="hb-btn-secondary" style="width: 100%;">Gọi thêm món mới</a>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/signalr/dist/browser/signalr.min.js" asp-append-version="true"></script>
+    <script type="module" src="~/js/order/pages/trackingPage.js" asp-append-version="true"></script>
+}
