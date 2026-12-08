@@ -6,6 +6,7 @@ namespace HuyBeo.Order.Business.Interfaces;
 public interface IOrderService
 {
     // SUC-01: Khách hàng
+    Task<QrSessionDto> ValidateQrTokenAsync(string qrToken, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<MenuCategoryDto>> GetCustomerMenuAsync(string qrToken, CancellationToken cancellationToken = default);
     Task<OrderDetailDto> CreateCustomerOrderAsync(string qrToken, CreateOrderDto request, CancellationToken cancellationToken = default);
     Task<OrderDetailDto> GetOrderTrackingAsync(string qrToken, long orderId, CancellationToken cancellationToken = default);

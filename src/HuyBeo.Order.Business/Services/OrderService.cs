@@ -22,6 +22,20 @@ public class OrderService : IOrderService
 
     // ==================== SUC-01: KHÁCH HÀNG ====================
 
+    public async Task<QrSessionDto> ValidateQrTokenAsync(
+        string qrToken,
+        CancellationToken cancellationToken = default)
+    {
+        var session = await ValidateQrSessionAsync(qrToken, cancellationToken);
+        return new QrSessionDto
+        {
+            PhienId = session.PhienId,
+            BranchId = session.BranchId,
+            MaToken = session.MaToken,
+            ThoiGianHetHan = session.ThoiGianHetHan
+        };
+    }
+
     public async Task<IReadOnlyList<MenuCategoryDto>> GetCustomerMenuAsync(
         string qrToken,
         CancellationToken cancellationToken = default)
