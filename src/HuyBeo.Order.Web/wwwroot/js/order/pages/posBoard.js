@@ -1,6 +1,6 @@
 /**
  * posBoard.js — Entry point màn hình POS Thu ngân (SUC-02).
- * Quản lý hàng đợi đơn hàng FIFO, lọc trạng thái, tìm theo SoThuTu,
+ * Quản lý hàng đợi đơn hàng FIFO, lọc trạng thái, tìm theo SoThuTu (debounce 200ms + phím tắt '/'),
  * kết nối SignalR (/hubs/order -> JoinPosGroup) nhận NewOrder tức thì và xử lý 409 Conflict.
  */
 
@@ -20,9 +20,18 @@ const STATUS_LABELS = Object.freeze({
     5: 'Đã hủy'
 });
 
+function createMaterialIcon(name) {
+    const span = document.createElement('span');
+    span.className = 'material-symbols-outlined';
+    span.setAttribute('aria-hidden', 'true');
+    span.textContent = name;
+    return span;
+}
+
 const els = {
     root: document.getElementById('posRoot'),
     connBadge: document.getElementById('posConnBadge'),
+    connText: document.getElementById('posConnText'),
     searchInput: document.getElementById('searchQueueInput'),
     filterTabs: document.getElementById('statusFilterTabs'),
     countAll: document.getElementById('countAll'),
@@ -31,6 +40,9 @@ const els = {
     refreshBtn: document.getElementById('refreshOrdersBtn'),
     queueList: document.getElementById('orderQueueList'),
     detailTitle: document.getElementById('detailPanelTitle'),
+    detailOrderIdPill: document.getElementById('detailOrderIdPill'),
+    detailCreatedAt: document.getElementById('detailCreatedAt'),
+    detailCreatedAtText: document.getElementById('detailCreatedAtText'),
     detailStatusTag: document.getElementById('detailStatusTag'),
     detailContent: document.getElementById('orderDetailContent'),
     toast: document.getElementById('posToast'),
@@ -102,13 +114,13 @@ function setupDialogLightDismissFallback() {
 
 function updateConnectionBadge(state) {
     if (state === 'connected') {
-        els.connBadge.textContent = 'SignalR: Trực tuyến';
+        els.connText.textContent = 'SignalR: Trực tuyến';
         els.connBadge.className = 'hb-pos-badge is-online';
     } else if (state === 'reconnecting') {
-        els.connBadge.textContent = 'Mất kết nối — Đang thử lại...';
+        els.connText.textContent = 'Mất kết nối — Đang thử lại...';
         els.connBadge.className = 'hb-pos-badge is-reconnecting';
     } else {
-        els.connBadge.textContent = 'SignalR: Ngoại tuyến';
+        els.connText.textContent = 'SignalR: Ngoại tuyến';
         els.connBadge.className = 'hb-pos-badge';
     }
 }
@@ -133,11 +145,11 @@ function renderOrderQueue() {
     });
 
     if (filtered.length === 0) {
-        const empty = document.createElement('p');
-        empty.style.color = 'var(--color-muted)';
-        empty.style.textAlign = 'center';
-        empty.style.padding = '24px 0';
-        empty.textContent = 'Chưa có đơn hàng nào khớp bộ lọc.';
+        const empty = document.createElement('div');
+        empty.className = 'hb-empty-state';
+        const msg = document.createElement('span');
+        msg.textContent = 'Không có đơn hàng nào trong mục này.';
+        empty.append(createMaterialIcon('inbox'), msg);
         els.queueList.replaceChildren(empty);
         return;
     }
@@ -151,32 +163,43 @@ function renderOrderQueue() {
         const top = document.createElement('div');
         top.className = 'hb-order-card-top';
 
+        const left = document.createElement('div');
+        left.className = 'hb-order-card-left';
+
         const stt = document.createElement('span');
-        stt.className = 'hb-order-stt';
+        stt.className = 'hb-order-stt tabular-nums';
         stt.textContent = `#${order.soThuTu}`;
 
         const tag = document.createElement('span');
         tag.className = `hb-status-tag hb-status-${order.trangThaiDon}`;
         tag.textContent = STATUS_LABELS[order.trangThaiDon] || 'Khác';
 
-        top.append(stt, tag);
+        left.append(stt, tag);
 
-        const meta1 = document.createElement('div');
-        meta1.className = 'hb-order-meta';
-        const typeSpan = document.createElement('span');
-        typeSpan.textContent = `${order.loaiDon === 2 ? 'Mang về' : 'Tại chỗ'} • ${order.tongSoMon ?? 0} món`;
-        const priceSpan = document.createElement('strong');
-        priceSpan.style.color = 'var(--color-text)';
-        priceSpan.textContent = formatVnd(order.tongTienTamTinh);
-        meta1.append(typeSpan, priceSpan);
+        const price = document.createElement('span');
+        price.className = 'hb-order-price tabular-nums';
+        price.textContent = formatVnd(order.tongTienTamTinh);
 
-        const meta2 = document.createElement('div');
-        meta2.className = 'hb-order-meta';
-        const timeSpan = document.createElement('span');
-        timeSpan.textContent = new Date(order.thoiGianTao).toLocaleTimeString('vi-VN');
-        meta2.appendChild(timeSpan);
+        top.append(left, price);
 
-        btn.append(top, meta1, meta2);
+        const meta = document.createElement('div');
+        meta.className = 'hb-order-meta';
+
+        const diningMeta = document.createElement('span');
+        diningMeta.className = 'hb-meta-item';
+        const diningText = document.createElement('span');
+        diningText.textContent = `${order.loaiDon === 2 ? 'Mang về' : 'Tại chỗ'} • ${order.tongSoMon ?? 0} món`;
+        diningMeta.append(createMaterialIcon('restaurant'), diningText);
+
+        const timeMeta = document.createElement('span');
+        timeMeta.className = 'hb-meta-item hb-mono tabular-nums';
+        const timeText = document.createElement('span');
+        timeText.textContent = new Date(order.thoiGianTao).toLocaleTimeString('vi-VN', { hour12: false });
+        timeMeta.append(createMaterialIcon('schedule'), timeText);
+
+        meta.append(diningMeta, timeMeta);
+
+        btn.append(top, meta);
         return btn;
     });
 
@@ -186,6 +209,9 @@ function renderOrderQueue() {
 const editor = new OrderEditor({
     container: els.detailContent,
     titleEl: els.detailTitle,
+    orderIdPillEl: els.detailOrderIdPill,
+    createdAtWrapEl: els.detailCreatedAt,
+    createdAtTextEl: els.detailCreatedAtText,
     statusTagEl: els.detailStatusTag,
     cancelDialog: els.cancelDialog,
     cancelReasonInput: els.cancelReasonInput,
@@ -212,7 +238,6 @@ function upsertOrderSummary(summary, isNewArrival = false) {
     if (idx >= 0) {
         allOrders = allOrders.with(idx, { ...allOrders[idx], ...summary });
     } else {
-        // Sắp xếp FIFO theo thoiGianTao tăng dần
         allOrders = [...allOrders, summary].toSorted(
             (a, b) => new Date(a.thoiGianTao).getTime() - new Date(b.thoiGianTao).getTime()
         );
@@ -258,7 +283,9 @@ function bindEvents() {
         if (!btn) return;
         activeStatusFilter = btn.dataset.status ?? '';
         for (const tab of els.filterTabs.querySelectorAll('.hb-filter-btn')) {
-            tab.classList.toggle('is-active', tab === btn);
+            const isSelected = tab === btn;
+            tab.classList.toggle('is-active', isSelected);
+            tab.setAttribute('aria-selected', String(isSelected));
         }
         renderOrderQueue();
     });
@@ -270,6 +297,14 @@ function bindEvents() {
             searchQueueNumber = e.target.value.replaceAll('#', '').trim();
             renderOrderQueue();
         }, 200);
+    });
+
+    // Phím tắt '/' để focus nhanh ô tìm kiếm Số thứ tự
+    document.addEventListener('keydown', (e) => {
+        if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+            e.preventDefault();
+            els.searchInput.focus();
+        }
     });
 
     els.refreshBtn.addEventListener('click', async () => {
@@ -313,13 +348,17 @@ async function init() {
             apiClient.get('/api/pos/orders/menu')
         ]);
         editor.setBranchMenu(menu);
+
+        // Tự chọn đơn đầu tiên nếu có sẵn để màn hình POS hiển thị ngay chi tiết
+        if (allOrders.length > 0 && !selectedOrderId) {
+            await selectOrder(allOrders[0].orderId);
+        }
     } catch (err) {
         if (err.type !== 'AUTH_ERROR') {
             showToast(err.message || 'Lỗi tải dữ liệu POS.', 'error');
         }
     }
 
-    // Kết nối SignalR (/hubs/order -> JoinPosGroup) nhận đơn mới tức thì
     const signalr = createOrderSignalRClient({
         onConnectionStateChange: updateConnectionBadge,
         onResync: async () => {

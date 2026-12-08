@@ -1,63 +1,115 @@
 @{
-    ViewData["Title"] = "POS Quản lý đơn hàng";
+    ViewData["Title"] = "Huy Béo POS — Hàng đợi đơn hàng";
     var branchId = ViewData["BranchId"] ?? 1;
-    var staffName = ViewData["StaffName"] ?? "Thu ngân";
+    var staffName = ViewData["StaffName"] ?? "Thu ngân 01";
     var staffRole = ViewData["StaffRole"] ?? "Cashier";
 }
 
 @section Styles {
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/order/pos-desktop.css" asp-append-version="true" />
 }
 
 <div class="hb-pos-shell" id="posRoot" data-branch-id="@branchId" data-staff-role="@staffRole">
-    <header class="hb-pos-header">
-        <div class="hb-pos-title-group">
-            <h1 class="hb-pos-title">Huy Béo POS</h1>
-            <span id="posConnBadge" class="hb-pos-badge">Đang kết nối...</span>
-        </div>
+    <!-- Top Navigation Bar -->
+    <div class="hb-pos-topbar-wrap">
+        <header class="hb-pos-header">
+            <div class="hb-pos-title-group">
+                <div class="hb-pos-brand">
+                    <div class="hb-pos-brand-icon" aria-hidden="true">
+                        <span class="material-symbols-outlined">storefront</span>
+                    </div>
+                    <h1 class="hb-pos-title">Huy Béo POS</h1>
+                </div>
 
-        <div class="hb-pos-toolbar">
-            <input id="searchQueueInput" type="search" class="hb-pos-search" placeholder="Tìm theo Số thứ tự (#)..." aria-label="Tìm theo Số thứ tự" />
-            <span style="font-size: 0.875rem; color: var(--color-muted);">@staffName (@staffRole)</span>
-            <form method="post" action="/pos/logout" style="margin:0;">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="hb-btn">Đăng xuất</button>
-            </form>
-        </div>
-    </header>
+                <span id="posConnBadge" class="hb-pos-badge" role="status">
+                    <span class="hb-pos-badge-dot" aria-hidden="true"></span>
+                    <span id="posConnText">SignalR: Đang kết nối...</span>
+                </span>
+            </div>
 
-    <nav id="statusFilterTabs" class="hb-pos-filters" aria-label="Lọc trạng thái đơn">
-        <button type="button" class="hb-filter-btn is-active" data-status="">Tất cả (<span id="countAll">0</span>)</button>
-        <button type="button" class="hb-filter-btn" data-status="0">Chờ xác nhận (<span id="countPending">0</span>)</button>
-        <button type="button" class="hb-filter-btn" data-status="1">Đã xác nhận (<span id="countConfirmed">0</span>)</button>
-        <button type="button" class="hb-filter-btn" data-status="2">Đang chế biến</button>
-        <button type="button" class="hb-filter-btn" data-status="3">Sẵn sàng</button>
-    </nav>
+            <div class="hb-pos-toolbar">
+                <div class="hb-search-box">
+                    <span class="material-symbols-outlined hb-search-icon" aria-hidden="true">search</span>
+                    <input id="searchQueueInput" type="search" class="hb-pos-search" placeholder="Tìm theo Số thứ tự (#)..." aria-label="Tìm theo Số thứ tự (#)" />
+                </div>
+
+                <div class="hb-staff-pill">
+                    <span class="material-symbols-outlined" aria-hidden="true">person</span>
+                    <span>@staffName (@staffRole)</span>
+                </div>
+
+                <form method="post" action="/pos/logout" style="margin:0;">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="hb-btn">
+                        <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+                        <span>Đăng xuất</span>
+                    </button>
+                </form>
+            </div>
+        </header>
+
+        <!-- Queue Status Filter Tabs -->
+        <div class="hb-pos-filters-wrap">
+            <nav id="statusFilterTabs" class="hb-pos-filters" role="tablist" aria-label="Lọc trạng thái đơn hàng">
+                <button type="button" role="tab" aria-selected="true" class="hb-filter-btn is-active" data-status="">Tất cả (<span id="countAll">0</span>)</button>
+                <button type="button" role="tab" aria-selected="false" class="hb-filter-btn" data-status="0">Chờ xác nhận (<span id="countPending">0</span>)</button>
+                <button type="button" role="tab" aria-selected="false" class="hb-filter-btn" data-status="1">Đã xác nhận (<span id="countConfirmed">0</span>)</button>
+                <button type="button" role="tab" aria-selected="false" class="hb-filter-btn" data-status="2">Đang chế biến</button>
+                <button type="button" role="tab" aria-selected="false" class="hb-filter-btn" data-status="3">Sẵn sàng</button>
+            </nav>
+        </div>
+    </div>
 
     <div id="posToast" class="hb-pos-toast" role="status" aria-live="polite" hidden></div>
 
+    <!-- Main POS Split Workspace -->
     <div class="hb-pos-main">
-        <!-- Cột trái (40%): Hàng đợi đơn hàng FIFO -->
-        <section class="hb-pos-panel">
+        <!-- Left Column (5 cols): FIFO Order Queue -->
+        <section class="hb-pos-panel" aria-label="Hàng đợi đơn hàng">
             <div class="hb-pos-panel-header">
-                <h2>Hàng đợi đơn hàng (FIFO)</h2>
-                <button type="button" id="refreshOrdersBtn" class="hb-btn hb-btn-sm">Tải lại</button>
+                <div class="hb-panel-heading">
+                    <span class="material-symbols-outlined" aria-hidden="true">receipt_long</span>
+                    <h2>Hàng đợi đơn hàng (FIFO)</h2>
+                </div>
+                <button type="button" id="refreshOrdersBtn" class="hb-btn hb-btn-sm">
+                    <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                    <span>Tải lại</span>
+                </button>
             </div>
             <div id="orderQueueList" class="hb-queue-list" aria-live="polite">
-                <p style="color: var(--color-muted); text-align:center;">Đang tải danh sách đơn...</p>
+                <div class="hb-empty-state">
+                    <span class="material-symbols-outlined" aria-hidden="true">hourglass_empty</span>
+                    <span>Đang tải danh sách đơn hàng...</span>
+                </div>
             </div>
         </section>
 
-        <!-- Cột phải (60%): Chi tiết & Chỉnh sửa / Xác nhận đơn -->
-        <section class="hb-pos-panel" id="orderDetailPanel">
-            <div class="hb-pos-panel-header">
-                <h2 id="detailPanelTitle">Chi tiết đơn hàng</h2>
+        <!-- Right Column (7 cols): Active Order Detail Inspector -->
+        <article class="hb-pos-panel" id="orderDetailPanel" aria-label="Chi tiết đơn hàng">
+            <header class="hb-pos-panel-header">
+                <div class="hb-detail-header-meta">
+                    <div class="hb-detail-title-row">
+                        <h2 id="detailPanelTitle" class="tabular-nums">Chi tiết đơn hàng</h2>
+                        <span id="detailOrderIdPill" class="hb-order-id-pill tabular-nums" hidden></span>
+                    </div>
+                    <div id="detailCreatedAt" class="hb-detail-time tabular-nums" hidden>
+                        <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+                        <span id="detailCreatedAtText"></span>
+                    </div>
+                </div>
                 <span id="detailStatusTag" class="hb-status-tag" hidden></span>
+            </header>
+            <div id="orderDetailContent">
+                <div class="hb-empty-state">
+                    <span class="material-symbols-outlined" aria-hidden="true">receipt</span>
+                    <span>Chọn một đơn hàng ở cột bên trái để xem chi tiết, chỉnh sửa hoặc xác nhận.</span>
+                </div>
             </div>
-            <div id="orderDetailContent" class="hb-detail-empty">
-                Chọn một đơn hàng ở cột bên trái để xem chi tiết, chỉnh sửa hoặc xác nhận.
-            </div>
-        </section>
+        </article>
     </div>
 
     <!-- Modal nhập lý do hủy đơn -->
@@ -66,12 +118,12 @@
             <h1 id="cancelDialogTitle">Hủy đơn hàng</h1>
         </div>
         <div class="hb-modal-body">
-            <p style="margin:0; font-size:0.9375rem;">Vui lòng nhập lý do hủy đơn hàng (sẽ được ghi Audit Log):</p>
+            <p style="margin:0; font-size:14px; color: var(--color-muted);">Vui lòng nhập lý do hủy đơn hàng (sẽ được ghi Audit Log):</p>
             <input id="cancelReasonInput" type="text" class="hb-input" maxlength="300" placeholder="Ví dụ: Khách đổi ý, hết nguyên liệu..." />
         </div>
         <div class="hb-modal-footer">
             <button type="button" id="cancelDialogCloseBtn" class="hb-btn" autofocus>Đóng</button>
-            <button type="button" id="confirmCancelOrderBtn" class="hb-btn hb-btn-danger">Xác nhận hủy</button>
+            <button type="button" id="confirmCancelOrderBtn" class="hb-btn hb-btn-danger-solid">Xác nhận hủy</button>
         </div>
     </dialog>
 
@@ -81,7 +133,7 @@
             <h1 id="conflictDialogTitle">Xung đột cập nhật đồng thời (409)</h1>
         </div>
         <div class="hb-modal-body">
-            <p id="conflictDialogMessage" style="margin:0; font-size:0.9375rem;">
+            <p id="conflictDialogMessage" style="margin:0; font-size:14px; color: var(--color-muted);">
                 Đơn hàng này vừa được cập nhật trên một thiết bị khác. Hệ thống sẽ tải lại phiên bản mới nhất.
             </p>
         </div>
